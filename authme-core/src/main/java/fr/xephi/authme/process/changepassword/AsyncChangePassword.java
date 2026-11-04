@@ -1,6 +1,7 @@
 package fr.xephi.authme.process.changepassword;
 
 import fr.xephi.authme.ConsoleLogger;
+import fr.xephi.authme.data.SensitiveActionAttemptLimiter;
 import fr.xephi.authme.data.auth.PlayerAuth;
 import fr.xephi.authme.data.auth.PlayerCache;
 import fr.xephi.authme.datasource.DataSource;
@@ -9,6 +10,7 @@ import fr.xephi.authme.message.MessageKey;
 import fr.xephi.authme.process.AsynchronousProcess;
 import fr.xephi.authme.security.PasswordSecurity;
 import fr.xephi.authme.security.crypts.HashedPassword;
+import fr.xephi.authme.service.BukkitService;
 import fr.xephi.authme.service.CommonService;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
@@ -32,6 +34,12 @@ public class AsyncChangePassword implements AsynchronousProcess {
     @Inject
     private PlayerCache playerCache;
 
+    @Inject
+    private BukkitService bukkitService;
+
+    @Inject
+    private SensitiveActionAttemptLimiter attemptLimiter;
+
     AsyncChangePassword() {
     }
 
@@ -48,7 +56,12 @@ public class AsyncChangePassword implements AsynchronousProcess {
         if (auth == null) {
             return;
         }
+        if (attemptLimiter.isLocked(name)) {
+            commonService.send(player, MessageKey.WRONG_PASSWORD);
+            return;
+        }
         if (passwordSecurity.comparePassword(oldPassword, auth.getPassword(), player.getName())) {
+            attemptLimiter.reset(name);
             HashedPassword hashedPassword = passwordSecurity.computeHash(newPassword, name);
             auth.setPassword(hashedPassword);
 
@@ -62,6 +75,10 @@ public class AsyncChangePassword implements AsynchronousProcess {
             playerCache.updatePlayerIfPresent(auth);
             commonService.send(player, MessageKey.PASSWORD_CHANGED_SUCCESS);
             logger.info(player.getName() + " changed his password");
+        } else if (attemptLimiter.registerFailure(name)) {
+            logger.warning(player.getName() + " failed the old password check too many times on /changepassword");
+            String kickMessage = commonService.retrieveSingleMessage(player, MessageKey.WRONG_PASSWORD);
+            bukkitService.scheduleSyncTaskFromOptionallyAsyncTask(player, () -> player.kickPlayer(kickMessage));
         } else {
             commonService.send(player, MessageKey.WRONG_PASSWORD);
         }

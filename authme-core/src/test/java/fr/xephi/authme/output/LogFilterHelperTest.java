@@ -29,7 +29,8 @@ class LogFilterHelperTest {
         List<CommandDescription> sensitiveCommands = Arrays.asList(
             getCommand("register"), getCommand("login"), getCommand("changepassword"), getCommand("unregister"),
             getCommand("authme", "register"), getCommand("authme", "changepassword"),
-            getCommand("email", "setpassword"), getCommand("email", "code"), getCommand("totp", "code")
+            getCommand("email", "setpassword"), getCommand("email", "code"), getCommand("totp", "code"),
+            getCommand("totp", "confirm"), getCommand("totp", "remove")
         );
         // Build array with entries like "/register ", "/authme cp ", "/authme changepass "
         String[] expectedEntries = sensitiveCommands.stream()

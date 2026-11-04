@@ -101,9 +101,11 @@ public class PasswordRecoveryService implements Reloadable, HasCleanup {
 
         logger.info("Generating new password for '" + name + "'");
 
-        dataSource.updatePassword(name, hashNew);
+        // Only replace the password once the mail is out: anyone who knows the account's email can trigger
+        // this, and a failed mail would otherwise lock the owner out with a password nobody knows
         boolean couldSendMail = emailService.sendPasswordMail(name, email, thePass);
         if (couldSendMail) {
+            dataSource.updatePassword(name, hashNew);
             commonService.send(player, MessageKey.RECOVERY_EMAIL_SENT_MESSAGE);
             emailCooldown.add(player.getName().toLowerCase(Locale.ROOT));
         } else {

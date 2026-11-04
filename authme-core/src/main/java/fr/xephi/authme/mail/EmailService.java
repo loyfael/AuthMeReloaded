@@ -171,16 +171,32 @@ public class EmailService {
         return content.replace("<image />", "<img src=\"cid:" + tag + "\">");
     }
 
+    // The mails are HTML: a player name allowed by a loosened nickname regex must not inject markup
+    private static String escapeHtml(String text) {
+        StringBuilder escaped = new StringBuilder(text.length());
+        for (char c : text.toCharArray()) {
+            switch (c) {
+                case '<' -> escaped.append("&lt;");
+                case '>' -> escaped.append("&gt;");
+                case '&' -> escaped.append("&amp;");
+                case '"' -> escaped.append("&quot;");
+                case '\'' -> escaped.append("&#39;");
+                default -> escaped.append(c);
+            }
+        }
+        return escaped.toString();
+    }
+
     private String replaceTagsForPasswordMail(String mailText, String name, String newPass) {
         return mailText
-            .replace("<playername />", name)
+            .replace("<playername />", escapeHtml(name))
             .replace("<servername />", settings.getProperty(PluginSettings.SERVER_NAME))
             .replace("<generatedpass />", newPass);
     }
 
     private String replaceTagsForVerificationEmail(String mailText, String name, String code, int minutesValid) {
         return mailText
-            .replace("<playername />", name)
+            .replace("<playername />", escapeHtml(name))
             .replace("<servername />", settings.getProperty(PluginSettings.SERVER_NAME))
             .replace("<generatedcode />", code)
             .replace("<minutesvalid />", String.valueOf(minutesValid));
@@ -188,7 +204,7 @@ public class EmailService {
 
     private String replaceTagsForRecoveryCodeMail(String mailText, String name, String code, int hoursValid) {
         return mailText
-            .replace("<playername />", name)
+            .replace("<playername />", escapeHtml(name))
             .replace("<servername />", settings.getProperty(PluginSettings.SERVER_NAME))
             .replace("<recoverycode />", code)
             .replace("<hoursvalid />", String.valueOf(hoursValid));

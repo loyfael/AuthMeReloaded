@@ -1,6 +1,7 @@
 package fr.xephi.authme.process.unregister;
 
 import fr.xephi.authme.TestHelper;
+import fr.xephi.authme.data.SensitiveActionAttemptLimiter;
 import fr.xephi.authme.data.auth.PlayerAuth;
 import fr.xephi.authme.data.auth.PlayerCache;
 import fr.xephi.authme.data.limbo.LimboService;
@@ -67,6 +68,8 @@ class AsynchronousUnregisterTest {
     private CommandManager commandManager;
     @Mock
     private BungeeSender bungeeSender;
+    @Mock
+    private SensitiveActionAttemptLimiter attemptLimiter;
 
     @BeforeAll
     static void initLogger() {

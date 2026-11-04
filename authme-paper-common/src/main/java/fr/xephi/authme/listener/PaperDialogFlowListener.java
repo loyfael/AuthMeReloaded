@@ -58,6 +58,9 @@ public class PaperDialogFlowListener implements Listener {
     private final ConcurrentMap<Long, CompletableFuture<String>> pendingLoginResponses = new ConcurrentHashMap<>();
     private final ConcurrentMap<Long, CompletableFuture<String>> pendingRegisterResponses = new ConcurrentHashMap<>();
     private final ConcurrentMap<PlayerConfigurationConnection, Long> connectionSessions = new ConcurrentHashMap<>();
+    // A client can send many submit clicks at once: checking them in parallel would test several
+    // passwords per connection while the failure counters only catch up afterwards
+    private final Set<Long> loginChecksInProgress = ConcurrentHashMap.newKeySet();
 
     @Inject
     private CommonService commonService;
@@ -286,29 +289,41 @@ public class PaperDialogFlowListener implements Listener {
             return;
         }
 
+        if (!loginChecksInProgress.add(sessionId)) {
+            return;
+        }
         bukkitService.runTaskAsynchronously(() -> {
-            PlayerAuth auth = dataSource.getAuth(normalizedName);
-            if (auth == null) {
-                completeLoginResponse(sessionId, messages.retrieveSingle(playerName, MessageKey.UNKNOWN_USER));
-                return;
-            }
-
-            loginCaptchaManager.increaseLoginFailureCount(normalizedName);
-            if (ip != null) {
-                tempbanManager.increaseCount(ip, normalizedName);
-            }
-
-            if (passwordSecurity.comparePassword(password, auth.getPassword(), playerName)) {
-                loginCaptchaManager.resetLoginFailureCount(normalizedName);
-                if (ip != null) {
-                    tempbanManager.resetCount(ip, normalizedName);
-                }
-                preJoinDialogService.storePendingLoginPassword(sessionId, password);
-                completeLoginResponse(sessionId, null);
-            } else {
-                completeLoginResponse(sessionId, messages.retrieveSingle(playerName, MessageKey.WRONG_PASSWORD));
+            try {
+                checkPreJoinLoginPassword(sessionId, playerName, normalizedName, ip, password);
+            } finally {
+                loginChecksInProgress.remove(sessionId);
             }
         });
+    }
+
+    private void checkPreJoinLoginPassword(long sessionId, String playerName, String normalizedName, String ip,
+                                           String password) {
+        PlayerAuth auth = dataSource.getAuth(normalizedName);
+        if (auth == null) {
+            completeLoginResponse(sessionId, messages.retrieveSingle(playerName, MessageKey.UNKNOWN_USER));
+            return;
+        }
+
+        loginCaptchaManager.increaseLoginFailureCount(normalizedName);
+        if (ip != null) {
+            tempbanManager.increaseCount(ip, normalizedName);
+        }
+
+        if (passwordSecurity.comparePassword(password, auth.getPassword(), playerName)) {
+            loginCaptchaManager.resetLoginFailureCount(normalizedName);
+            if (ip != null) {
+                tempbanManager.resetCount(ip, normalizedName);
+            }
+            preJoinDialogService.storePendingLoginPassword(sessionId, password);
+            completeLoginResponse(sessionId, null);
+        } else {
+            completeLoginResponse(sessionId, messages.retrieveSingle(playerName, MessageKey.WRONG_PASSWORD));
+        }
     }
 
     private void processPreJoinLoginRecovery(String playerName, PlayerConfigurationConnection connection) {

@@ -2,6 +2,7 @@ package fr.xephi.authme.command.executable.totp;
 
 import fr.xephi.authme.ConsoleLogger;
 import fr.xephi.authme.command.PlayerCommand;
+import fr.xephi.authme.data.SensitiveActionAttemptLimiter;
 import fr.xephi.authme.data.auth.PlayerAuth;
 import fr.xephi.authme.data.auth.PlayerCache;
 import fr.xephi.authme.datasource.DataSource;
@@ -33,6 +34,9 @@ public class RemoveTotpCommand extends PlayerCommand {
     @Inject
     private Messages messages;
 
+    @Inject
+    private SensitiveActionAttemptLimiter attemptLimiter;
+
     @Override
     protected void runCommand(Player player, List<String> arguments) {
         PlayerAuth auth = playerCache.getAuth(player.getName());
@@ -40,12 +44,16 @@ public class RemoveTotpCommand extends PlayerCommand {
             messages.send(player, MessageKey.NOT_LOGGED_IN);
         } else if (auth.getTotpKey() == null) {
             messages.send(player, MessageKey.TWO_FACTOR_NOT_ENABLED_ERROR);
+        } else if (attemptLimiter.isLocked(player.getName())) {
+            messages.send(player, MessageKey.TWO_FACTOR_INVALID_CODE);
+        } else if (totpAuthenticator.checkCode(auth, arguments.get(0))) {
+            attemptLimiter.reset(player.getName());
+            removeTotpKeyFromDatabase(player, auth);
+        } else if (attemptLimiter.registerFailure(player.getName())) {
+            logger.warning("Player '" + player.getName() + "' entered too many invalid TOTP codes on /2fa remove");
+            player.kickPlayer(messages.retrieveSingle(player, MessageKey.TWO_FACTOR_INVALID_CODE));
         } else {
-            if (totpAuthenticator.checkCode(auth, arguments.get(0))) {
-                removeTotpKeyFromDatabase(player, auth);
-            } else {
-                messages.send(player, MessageKey.TWO_FACTOR_INVALID_CODE);
-            }
+            messages.send(player, MessageKey.TWO_FACTOR_INVALID_CODE);
         }
     }
 

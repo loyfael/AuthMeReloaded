@@ -1,6 +1,7 @@
 package fr.xephi.authme.process.unregister;
 
 import fr.xephi.authme.ConsoleLogger;
+import fr.xephi.authme.data.SensitiveActionAttemptLimiter;
 import fr.xephi.authme.data.auth.PlayerAuth;
 import fr.xephi.authme.data.auth.PlayerCache;
 import fr.xephi.authme.data.limbo.LimboService;
@@ -57,6 +58,9 @@ public class AsynchronousUnregister implements AsynchronousProcess {
     @Inject
     private BungeeSender bungeeSender;
 
+    @Inject
+    private SensitiveActionAttemptLimiter attemptLimiter;
+
     AsynchronousUnregister() {
     }
 
@@ -73,7 +77,12 @@ public class AsynchronousUnregister implements AsynchronousProcess {
         if (cachedAuth == null) {
             return;
         }
+        if (attemptLimiter.isLocked(name)) {
+            service.send(player, MessageKey.WRONG_PASSWORD);
+            return;
+        }
         if (passwordSecurity.comparePassword(password, cachedAuth.getPassword(), name)) {
+            attemptLimiter.reset(name);
             if (dataSource.removeAuth(name)) {
                 performPostUnregisterActions(name, player);
                 logger.info(name + " unregistered himself");
@@ -81,6 +90,10 @@ public class AsynchronousUnregister implements AsynchronousProcess {
             } else {
                 service.send(player, MessageKey.ERROR);
             }
+        } else if (attemptLimiter.registerFailure(name)) {
+            logger.warning(name + " failed the password check too many times on /unregister");
+            String kickMessage = service.retrieveSingleMessage(player, MessageKey.WRONG_PASSWORD);
+            bukkitService.scheduleSyncTaskFromOptionallyAsyncTask(player, () -> player.kickPlayer(kickMessage));
         } else {
             service.send(player, MessageKey.WRONG_PASSWORD);
         }

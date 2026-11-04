@@ -1,11 +1,13 @@
 package fr.xephi.authme.process.changepassword;
 
 import fr.xephi.authme.TestHelper;
+import fr.xephi.authme.data.SensitiveActionAttemptLimiter;
 import fr.xephi.authme.data.auth.PlayerCache;
 import fr.xephi.authme.datasource.DataSource;
 import fr.xephi.authme.message.MessageKey;
 import fr.xephi.authme.security.PasswordSecurity;
 import fr.xephi.authme.security.crypts.HashedPassword;
+import fr.xephi.authme.service.BukkitService;
 import fr.xephi.authme.service.CommonService;
 import fr.xephi.authme.service.bungeecord.BungeeSender;
 import org.bukkit.command.CommandSender;
@@ -42,6 +44,10 @@ class AsyncChangePasswordTest {
     private PasswordSecurity passwordSecurity;
     @Mock
     private BungeeSender bungeeSender;
+    @Mock
+    private BukkitService bukkitService;
+    @Mock
+    private SensitiveActionAttemptLimiter attemptLimiter;
 
     @BeforeEach
     void setUpLogger() {
